@@ -18,6 +18,25 @@ fs::path Filesystem::_getRelativeOrAbsolutePath(const fs::path& path) {
 }
 
 
+fs::path Filesystem::_getAvailablePath(const fs::path& path, bool is_directory) {
+  // Path is free, so nothing needs to change.
+  if (!exists(path)) return path;
+
+  // Directories keep their whole name ("my.folder" shouldn't turn into "my - Copy.folder")
+  const std::string BASE_NAME = is_directory ? path.filename().string() : path.stem().string();
+  const std::string EXTENSION = is_directory ? "" : path.extension().string();
+
+  // Try "name - Copy.ext" first, then "name - Copy (2).ext", "name - Copy (3).ext", etc.
+  fs::path available_path = path;
+  available_path.replace_filename(BASE_NAME + _EXISTING_FILE_APPENDAGE + EXTENSION);
+  for (int i = 2; exists(available_path); i++) {
+    available_path.replace_filename(BASE_NAME + _EXISTING_FILE_APPENDAGE + " (" + std::to_string(i) + ")" + EXTENSION);
+  }
+
+  return available_path;
+}
+
+
 // ------------------------------------- //
 // -------- Static Declarations -------- //
 // ------------------------------------- //
@@ -95,7 +114,7 @@ void Filesystem::applyClipboardAction(fs::path dest_dirpath, bool overwrite_exis
     }
     // Rename files into another location
     case ClipboardActionType::CUT: {
-      // For each file in the list, call copy() with:
+      // For each file in the list, call rename() with:
       //  file = the original path
       //  (dest_dirpath/file.filename()).string() = the original filename appended to the destination directory's path
       for (fs::path& file : files) {
@@ -130,8 +149,9 @@ fs::path Filesystem::getExecutablePath() {
 
   // WINDOWS
   #if defined(_WIN32)
-    char buffer[MAX_PATH];
-    GetModuleFileNameA(NULL, buffer, MAX_PATH);
+    // NOTE: Uses the wide (W) version so paths with non-ASCII characters work.
+    wchar_t buffer[MAX_PATH];
+    GetModuleFileNameW(NULL, buffer, MAX_PATH);
     return std::filesystem::path(buffer);
 
   // LINUX
@@ -152,8 +172,7 @@ fs::path Filesystem::getExecutablePath() {
     uint32_t size = sizeof(buffer);
     if (_NSGetExecutablePath(buffer, &size) == 0) {
       char resolved[PATH_MAX];
-      realpath(buffer, resolved);
-      return std::filesystem::path(resolved);
+      if (realpath(buffer, resolved) != nullptr) return std::filesystem::path(resolved);
     }
 
     // Error
@@ -169,49 +188,8 @@ fs::path Filesystem::getExecutablePath() {
 
 
 fs::path Filesystem::getExecutableDirectoryPath() {
-  /**
-   * NOTE: Hasn't been tested on other operating systems as of yet.
-   * Just theoretically works, chatgpt'd the other OS's so idk for
-   * sure.
-   */
-
-  // WINDOWS
-  #if defined(_WIN32)
-    char buffer[MAX_PATH];
-    GetModuleFileNameA(NULL, buffer, MAX_PATH);
-    return std::filesystem::path(buffer).parent_path();
-
-  // LINUX
-  #elif defined(__linux__)
-    char buffer[PATH_MAX];
-    ssize_t len = readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
-    if (len != -1) {
-      buffer[len] = '\0';
-      return std::filesystem::path(buffer).parent_path();
-    }
-
-    // Error
-    return fs::path{};
-
-  // APPLE
-  #elif defined(__APPLE__)
-    char buffer[PATH_MAX];
-    uint32_t size = sizeof(buffer);
-    if (_NSGetExecutablePath(buffer, &size) == 0) {
-      char resolved[PATH_MAX];
-      realpath(buffer, resolved);
-      return std::filesystem::path(resolved).parent_path();
-    }
-
-    // Error
-    return fs::path{};
-
-  // Fallback
-  #else
-    // This shouldn't be possible on 99.99% of machines, but you never know.
-    eprintln("Error: Unsupported Operating System.");
-    return fs::path{};
-  #endif
+  // Same thing as the executable's path, just one level up. (Empty paths stay empty on error)
+  return getExecutablePath().parent_path();
 }
 
 
@@ -239,11 +217,11 @@ bool Filesystem::setCurrentDirectory(fs::path dir_path) {
 
 
 const std::vector<fs::path> Filesystem::getFilesInCurrentDirectory() {
-  return getFilesInDirectory(_current_dir.string());
+  return getFilesInDirectory(_current_dir);
 }
 
 
-const std::vector<fs::path> Filesystem::getFilesInDirectory(const std::string& dir_path) {
+const std::vector<fs::path> Filesystem::getFilesInDirectory(const fs::path& dir_path) {
   // Special Case: OS is Windows and attempting to get the root's files
   #ifdef _WIN32
     // When on Windows, if the root is attempting to be accessed, instead return each drive's path
@@ -308,16 +286,18 @@ const std::vector<fs::path> Filesystem::getFilesInDirectory(const std::string& d
     println("Access Denied or Error: " + std::string(e.what()));
   }
 
+  // The OS returns files in whatever order it wants (usually "1, 10, 11, 2, ..."), so sort them.
+  sortNaturally(paths);
   return paths;
 }
 
 
 const std::vector<fs::path> Filesystem::getFilesInCurrentDirectoryRecursive() {
-  return getFilesInDirectoryRecursive(_current_dir.string());
+  return getFilesInDirectoryRecursive(_current_dir);
 }
 
 
-const std::vector<fs::path> Filesystem::getFilesInDirectoryRecursive(const std::string& dir_path) {
+const std::vector<fs::path> Filesystem::getFilesInDirectoryRecursive(const fs::path& dir_path) {
   // NEVER run the recursive version when on the system root OR when the current
   // directory's size is over "<SOME_SIZE>"
   if (dir_path == _SYS_ROOT || dir_path == _SYS_ROOT_ALT) {
@@ -351,9 +331,8 @@ const std::vector<fs::path> Filesystem::getFilesInDirectoryRecursive(const std::
           try {
             // "Peek" check: attempt to open the folder briefly
             fs::directory_iterator test_open(entry.path(), fs::directory_options::skip_permission_denied);
-            
-            // If successful, add the folder and allow recursion
-            paths.push_back(entry.path());
+
+            // If successful, allow recursion. NOTE: The folder itself is NOT added, only its contents.
             ++it;
           } catch (const fs::filesystem_error&) {
             // If access is denied, skip this folder and don't go deeper
@@ -377,11 +356,72 @@ const std::vector<fs::path> Filesystem::getFilesInDirectoryRecursive(const std::
     println("Recursive Access Denied or Error: " + std::string(e.what()));
   }
 
+  // The OS returns files in whatever order it wants (usually "1, 10, 11, 2, ..."), so sort them.
+  sortNaturally(paths);
   return paths;
 }
 
 
-const int Filesystem::getTotalNumberOfFilesInDirectory(const std::string& dir_path) {
+bool Filesystem::naturalLess(const fs::path& a, const fs::path& b) {
+  // Compare one folder/file name at a time so files stay grouped with their folder.
+  auto a_it = a.begin();
+  auto b_it = b.begin();
+  for (; a_it != a.end() && b_it != b.end(); ++a_it, ++b_it) {
+    // NOTE: native() is a std::wstring on Windows and a std::string everywhere else.
+    const auto& A = a_it->native();
+    const auto& B = b_it->native();
+
+    size_t i = 0, j = 0;
+    while (i < A.size() && j < B.size()) {
+      const bool A_IS_DIGIT = (A[i] >= '0' && A[i] <= '9');
+      const bool B_IS_DIGIT = (B[j] >= '0' && B[j] <= '9');
+
+      // Both are numbers, so compare the whole number by its value.
+      if (A_IS_DIGIT && B_IS_DIGIT) {
+        // Skip leading zeros ("007" == "7")
+        while (i < A.size() && A[i] == '0') i++;
+        while (j < B.size() && B[j] == '0') j++;
+
+        // Find where each number ends
+        size_t a_end = i, b_end = j;
+        while (a_end < A.size() && A[a_end] >= '0' && A[a_end] <= '9') a_end++;
+        while (b_end < B.size() && B[b_end] >= '0' && B[b_end] <= '9') b_end++;
+
+        // More digits = bigger number. Same amount of digits = compare digit by digit.
+        if ((a_end - i) != (b_end - j)) return (a_end - i) < (b_end - j);
+        for (; i < a_end; i++, j++) {
+          if (A[i] != B[j]) return A[i] < B[j];
+        }
+        continue;
+      }
+
+      // Otherwise, compare the characters without caring about upper/lower case.
+      const auto A_CHAR = std::towlower(static_cast<wint_t>(A[i]));
+      const auto B_CHAR = std::towlower(static_cast<wint_t>(B[j]));
+      if (A_CHAR != B_CHAR) return A_CHAR < B_CHAR;
+      i++;
+      j++;
+    }
+
+    // One name is the start of the other ("page" vs "page2"), the shorter one goes first.
+    if ((A.size() - i) != (B.size() - j)) return (A.size() - i) < (B.size() - j);
+
+    // Names are the same according to the natural order ("01" vs "1"), so fall back to an exact
+    // comparison to keep the order consistent.
+    if (A != B) return A < B;
+  }
+
+  // Every compared part was equal, so the path with less parts goes first ("dir/a" before "dir/a/b").
+  return (a_it == a.end()) && (b_it != b.end());
+}
+
+
+void Filesystem::sortNaturally(std::vector<fs::path>& paths) {
+  std::sort(paths.begin(), paths.end(), naturalLess);
+}
+
+
+const int Filesystem::getTotalNumberOfFilesInDirectory(const fs::path& dir_path) {
   // Get path from relative/absolute
   const fs::path DIR_PATH = _getRelativeOrAbsolutePath(dir_path);
 
@@ -389,15 +429,20 @@ const int Filesystem::getTotalNumberOfFilesInDirectory(const std::string& dir_pa
   if (!isDirectory(DIR_PATH)) return 0;
 
   int count = 0;
-  for (const auto& entry : fs::directory_iterator(DIR_PATH)) {
-    if (isRegularFile(entry.status())) count++;
+  try {
+    for (const auto& entry : fs::directory_iterator(DIR_PATH, fs::directory_options::skip_permission_denied)) {
+      if (isRegularFile(entry.status())) count++;
+    }
+  }
+  catch (const fs::filesystem_error& e) {
+    eprintln("Error: ", e.what());
   }
 
   return count;
 }
 
 
-const int Filesystem::getTotalNumberOfFilesInDirectoryRecursive(const std::string& dir_path) {
+const int Filesystem::getTotalNumberOfFilesInDirectoryRecursive(const fs::path& dir_path) {
   // NEVER run the recursive version when on the system root OR when the current
   // directory's size is over "<SOME_SIZE>"
   if (dir_path == _SYS_ROOT || dir_path == _SYS_ROOT_ALT) {
@@ -411,12 +456,17 @@ const int Filesystem::getTotalNumberOfFilesInDirectoryRecursive(const std::strin
   // Get path from relative/absolute
   const fs::path DIR_PATH = _getRelativeOrAbsolutePath(dir_path);
 
-  // Return empty vector if the path is NOT a directory
+  // Return 0 if the path is NOT a directory
   if (!isDirectory(DIR_PATH)) return 0;
 
   int count = 0;
-  for (const auto& entry : fs::recursive_directory_iterator(DIR_PATH)) {
-    if (isRegularFile(entry.status())) count++;
+  try {
+    for (const auto& entry : fs::recursive_directory_iterator(DIR_PATH, fs::directory_options::skip_permission_denied)) {
+      if (isRegularFile(entry.status())) count++;
+    }
+  }
+  catch (const fs::filesystem_error& e) {
+    eprintln("Error: ", e.what());
   }
 
   return count;
@@ -525,7 +575,8 @@ bool Filesystem::isSystemFile(fs::path path) {
   if (!exists(path)) return false;
 
   #if defined(_WIN32)
-    DWORD attrs = GetFileAttributesA(path.string().c_str());
+    // NOTE: Uses the wide (W) version so paths with non-ASCII characters work.
+    DWORD attrs = GetFileAttributesW(path.wstring().c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) return false;
     return (attrs & FILE_ATTRIBUTE_SYSTEM) != 0;
   #else
@@ -551,9 +602,9 @@ bool Filesystem::isProtectedFile(fs::path path) {
   if (!exists(path)) return false;
 
   #if defined(_WIN32)
-  // Attempt to open the file
-    HANDLE hFile = CreateFileA(
-      path.string().c_str(),
+    // Attempt to open the file
+    HANDLE hFile = CreateFileW(
+      path.wstring().c_str(),
       GENERIC_READ,
       0,                // no sharing: request exclusive access
       NULL,
@@ -605,7 +656,7 @@ bool Filesystem::isHiddenFile(fs::path path) {
 
   #if defined(_WIN32)
     // Windows hidden files have a 'hidden' attribute attached to them
-    DWORD attrs = GetFileAttributesA(path.string().c_str());
+    DWORD attrs = GetFileAttributesW(path.wstring().c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) return false;
     return (attrs & FILE_ATTRIBUTE_HIDDEN) != 0;
   #else
@@ -613,6 +664,17 @@ bool Filesystem::isHiddenFile(fs::path path) {
     const std::string filename = path.filename().string();
     return !filename.empty() && filename[0] == '.';
   #endif
+}
+
+
+bool Filesystem::isImageFile(const fs::path& path) {
+  // Lowercase the extension so ".JPG" and ".jpg" both match.
+  std::string extension = path.extension().string();
+  std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+
+  return std::find(_IMAGE_EXTENSIONS.begin(), _IMAGE_EXTENSIONS.end(), extension) != _IMAGE_EXTENSIONS.end();
 }
 
 
@@ -625,8 +687,14 @@ bool Filesystem::createDirectory(fs::path parent_dir_path, const std::string& ne
   // If there already exists a file with that name, return false early.
   if (exists(parent_dir_path/new_dirname)) return false;
 
-  fs::create_directory(parent_dir_path/new_dirname);
-  return true;
+  try {
+    return fs::create_directory(parent_dir_path/new_dirname);
+  }
+  catch (const fs::filesystem_error& e) {
+    // Usually happens when the parent directory doesn't exist or access is denied.
+    eprintln("Error: ", e.what());
+    return false;
+  }
 }
 
 
@@ -719,6 +787,11 @@ bool Filesystem::rename(fs::path path, const std::string& new_name, bool overwri
       // Remove existing then rename
       remove(modified_path, true);
     }
+    else if (exists(modified_path)) {
+      // NOTE: fs::rename() silently replaces existing files, so this has to be checked manually.
+      eprintln("Error: Cannot rename to '", modified_path, "', a file with that name already exists.");
+      return false;
+    }
 
     fs::rename(path, modified_path);
     return true;
@@ -754,6 +827,11 @@ bool Filesystem::renameDirectory(fs::path dir_path, const std::string& new_dirna
       // Remove existing then rename
       removeDirectory(modified_dir_path, true);
     }
+    else if (exists(modified_dir_path)) {
+      // NOTE: fs::rename() can silently replace existing files, so this has to be checked manually.
+      eprintln("Error: Cannot rename to '", modified_dir_path, "', a file with that name already exists.");
+      return false;
+    }
 
     fs::rename(dir_path, modified_dir_path);
     return true;
@@ -771,7 +849,7 @@ bool Filesystem::renameFile(fs::path file_path, const std::string& new_filename,
 
   try {
     // Src path is not a regular file.
-  if (!isRegularFile(file_path)) return false;
+    if (!isRegularFile(file_path)) return false;
 
     fs::path modified_file_path = file_path;
 
@@ -788,6 +866,11 @@ bool Filesystem::renameFile(fs::path file_path, const std::string& new_filename,
     if (overwrite_existing) {
       // Remove existing then rename
       removeFile(modified_file_path);
+    }
+    else if (exists(modified_file_path)) {
+      // NOTE: fs::rename() silently replaces existing files, so this has to be checked manually.
+      eprintln("Error: Cannot rename to '", modified_file_path, "', a file with that name already exists.");
+      return false;
     }
 
     fs::rename(file_path, modified_file_path);
@@ -813,10 +896,9 @@ bool Filesystem::copy(fs::path src_path, fs::path dest_path, const std::string& 
   }
 
   // If the file exists, append something to the basename.
-  if (exists(dest_path) && !overwrite_existing) {
-    std::string replacement_name = dest_path.stem().string() + _EXISTING_FILE_APPENDAGE;
-    if (!isDirectory(dest_path)) replacement_name += dest_path.extension().string(); // Files that aren't directories also need to append the extension (which hopefully exists)
-    dest_path.replace_filename(replacement_name);
+  // NOTE: Checks the SOURCE for being a directory, since that's what's actually being copied.
+  if (!overwrite_existing) {
+    dest_path = _getAvailablePath(dest_path, isDirectory(src_path));
   }
 
   // TODO: Check if the extension types are the same.
@@ -858,9 +940,8 @@ bool Filesystem::copyDirectory(fs::path src_dir_path, fs::path dest_dir_path, co
   }
 
   // If the file exists, append something to the basename.
-  if (exists(dest_dir_path) && !overwrite_existing) {
-    std::string replacement_name = dest_dir_path.stem().string() + _EXISTING_FILE_APPENDAGE;
-    dest_dir_path.replace_filename(replacement_name);
+  if (!overwrite_existing) {
+    dest_dir_path = _getAvailablePath(dest_dir_path, true);
   }
   
   try {
@@ -896,9 +977,8 @@ bool Filesystem::copyFile(fs::path src_file_path, fs::path dest_file_path, const
   }
 
   // If the file exists, append something to the basename.
-  if (exists(dest_file_path) && !overwrite_existing) {
-    std::string replacement_name = dest_file_path.stem().string() + _EXISTING_FILE_APPENDAGE + dest_file_path.extension().string();
-    dest_file_path.replace_filename(replacement_name);
+  if (!overwrite_existing) {
+    dest_file_path = _getAvailablePath(dest_file_path, false);
   }
   
   try {

@@ -27,7 +27,14 @@ class Threads {
      */
     Threads() = delete;
 
-    // Generic run function
+    /**
+     * @brief Runs a function on a new detached thread.
+     * @param func: Function to run.
+     * @param args: Arguments passed to the function.
+     * @tparam Func: Type of the function to run.
+     * @tparam Args: Types of the arguments passed to the function.
+     * @returns std::future<RetType>: Future containing the function's return value. Returns nothing if the function returns void.
+     */
     template <typename Func, typename... Args>
     static auto run(Func&& func, Args&&... args) {
       using RetType = std::invoke_result_t<Func, Args...>;

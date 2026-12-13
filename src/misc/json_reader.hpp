@@ -28,8 +28,8 @@ namespace fs = std::filesystem;
  */
 class JsonReader {
   private:
-    /** Object containing the json data */
-    inline static nlohmann::json _json{};
+    /** Object containing the json data. NOTE: Not static, each reader holds its own file's data. */
+    nlohmann::json _json{};
 
     /** String of the .json extension */
     inline static const std::string _JSON_EXTENSION = ".json";
@@ -117,7 +117,8 @@ class JsonReader {
     /**
      * @brief Generic getter with default value
      * @param key: Key to get the value of
-     * @tparam default_value: Default value if the key doesn't exist\
+     * @param default_value: Default value if the key doesn't exist
+     * @tparam T: Type of the value to get
      * @param key_separator: The string used to seperate key levels key1.key2.key3 = [key1][key2][key3]
      * @returns T: Data gathered from the json.
      */

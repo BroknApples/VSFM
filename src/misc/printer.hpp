@@ -62,7 +62,7 @@ print(std::ostream& os, const T& val) {
 /**
  * @brief print() fallback for non-streamable types
  * @param os: Stream to output on
- * @tparam T: 
+ * @tparam T: Type of the value that can't be printed.
  */ 
 template <typename T>
 typename std::enable_if<!is_streamable<T>::value>::type
@@ -108,7 +108,7 @@ println(std::ostream& os, const T& val) {
 /**
  * @brief println() fallback for non-streamable types
  * @param os: Stream to output on
- * @tparam T: 
+ * @tparam T: Type of the value that can't be printed.
  */ 
 template <typename T>
 typename std::enable_if<!is_streamable<T>::value>::type

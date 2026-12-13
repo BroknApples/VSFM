@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <vector>
 #include <queue>
+#include <memory>
+#include <functional>
 #include <algorithm>
 
 #include "filesystem.hpp"
@@ -22,7 +24,7 @@ class MergeConfig {
   private:
     // Actual private variables
     std::vector<fs::path> _merge_list; /** List of all files to include in the merge. */
-    std::priority_queue<int> _freed_indexes; /** Which indexes in _files are available? */
+    std::priority_queue<int, std::vector<int>, std::greater<int>> _freed_indexes; /** Which indexes in _merge_list are available? (Min-heap, so the lowest index is always on top) */
 
     // Merging Options
     std::unique_ptr<NamingSequence> _naming_sequence; /** Naming sequence to use in the renaming step. */
@@ -32,6 +34,7 @@ class MergeConfig {
     bool _unpack_subdirectories;            /** Should folders be expanded more than one time? */
     bool _remove_source_post_copy;          /** Should the original files be removed after copying them to the location? */
     bool _overwrite_existing;               /** Should the files overwrite existing files? */
+    bool _images_only;                      /** Should ONLY image files be merged? (Skips metadata .json files, etc.) */
     // TODO: List more options here.
 
   public:
@@ -60,8 +63,8 @@ class MergeConfig {
 
 
     /**
-     * @brief Removes a file from the merge list ( if it exists)
-     * @param file: Path to the to remove
+     * @brief Removes a file from the merge list (if it exists)
+     * @param file: Path to the file to remove
      */
     void removeFileFromMergeList(const fs::path& file);
 
@@ -131,7 +134,17 @@ class MergeConfig {
 
     
     /**
+     * @brief Checks if a naming sequence has been set.
+     * @returns bool: True if a naming sequence exists, otherwise false.
+     */
+    bool hasNamingSequence() const {
+      return _naming_sequence != nullptr;
+    }
+
+
+    /**
      * @brief Gets the naming sequence for usage.
+     *        NOTE: Check hasNamingSequence() first, this does NOT check for a null sequence.
      * @returns NamingSequence&: Reference to the naming sequence.
      */
     NamingSequence& getNamingSequence() const {
@@ -204,10 +217,28 @@ class MergeConfig {
 
     /**
      * @brief Gets the overwrite existing flag for usage.
-     * @returns bool: True/False falg value
+     * @returns bool: True/False flag value
      */
     const bool getOverwriteExistingFlag() const {
       return _overwrite_existing;
+    }
+
+
+    /**
+     * @brief Sets the images only flag.
+     * @param value: True/False value.
+     */
+    void setImagesOnlyFlag(bool value) {
+      _images_only = value;
+    }
+
+
+    /**
+     * @brief Gets the images only flag for usage.
+     * @returns bool: True/False flag value
+     */
+    const bool getImagesOnlyFlag() const {
+      return _images_only;
     }
 };
 

@@ -6,6 +6,9 @@
 #include <string>
 #include <vector>
 #include <stack>
+#include <algorithm>
+#include <cwctype>
+#include <cctype>
 #include <cassert>
 
 #if defined(_WIN32)
@@ -13,17 +16,23 @@
   #include <cwchar>
 #elif defined(__linux__)
   #include <sys/stat.h>
+  #include <sys/file.h>
+  #include <fcntl.h>
   #include <unistd.h>
   #include <pwd.h>
   #include <grp.h>
+  #include <cerrno>
   #include <cstring>
   #include <climits>
 #elif defined(__APPLE__)
-#include <mach-o/dyld.h>
+  #include <mach-o/dyld.h>
   #include <sys/stat.h>
+  #include <sys/file.h>
+  #include <fcntl.h>
   #include <unistd.h>
   #include <pwd.h>
   #include <grp.h>
+  #include <cerrno>
   #include <cstring>
   #include <climits>
 #endif
@@ -62,6 +71,12 @@ class Filesystem {
     /** Appended to filenames that already exist when copying/renaming */
     inline static const std::string _EXISTING_FILE_APPENDAGE = " - Copy";
 
+    /** Extensions counted as images by isImageFile(). NOTE: Must be lowercase. */
+    inline static const std::vector<std::string> _IMAGE_EXTENSIONS = {
+      ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff",
+      ".heic", ".heif", ".avif", ".svg", ".ico"
+    };
+
     static std::stack<fs::path> _history;
     static fs::path _current_dir;
     static std::pair<ClipboardActionType, std::vector<fs::path>> _clipboard;
@@ -73,6 +88,16 @@ class Filesystem {
      * @returns fs::path: A complete std::filesystem::path object.
      */
     static fs::path _getRelativeOrAbsolutePath(const fs::path& path);
+
+
+    /**
+     * @brief Finds a path that doesn't exist yet by appending _EXISTING_FILE_APPENDAGE (and a number if needed)
+     *        to the filename. Example: "file.txt" -> "file - Copy.txt" -> "file - Copy (2).txt"
+     * @param path: Path that may already exist. NOTE: Must already be a full path.
+     * @param is_directory: Is the path a directory? Directories don't have their "extension" split off.
+     * @returns fs::path: The original path if it doesn't exist, otherwise the first available alternative.
+     */
+    static fs::path _getAvailablePath(const fs::path& path, bool is_directory);
 
 
   public:
@@ -162,10 +187,11 @@ class Filesystem {
 
     /**
      * @brief Get all the files in a given directory. Does not get the contents of subdirectories.
+     *        NOTE: Files are sorted naturally ("2.jpg" comes before "10.jpg").
      * @param dir_path: Path to the directory to get the files from. Can be relative or absolute
      * @returns std:vector<fs::path>: List of files.
      */
-    static const std::vector<fs::path> getFilesInDirectory(const std::string& dir_path);
+    static const std::vector<fs::path> getFilesInDirectory(const fs::path& dir_path);
 
     
     /**
@@ -181,18 +207,37 @@ class Filesystem {
      * @brief Get all the files in the current directory. Gets the contents of subdirectories.
      *        This does NOT return ANY directory type files, rather it will return the contents
      *        of those directories added into the vector.
+     *        NOTE: Files are sorted naturally, folder by folder ("dir/2.jpg" comes before "dir/10.jpg").
      * @param dir_path: Path to the directory to get the files from. Can be relative or absolute
      * @returns std:vector<fs::path>: List of files.
      */
-    static const std::vector<fs::path> getFilesInDirectoryRecursive(const std::string& dir_path);
+    static const std::vector<fs::path> getFilesInDirectoryRecursive(const fs::path& dir_path);
 
 
     /**
-     * @brief Gets the number of files in a directory. NOTE: Does not open subdirectories, instead counts a subdirectory as 1 file.
+     * @brief Compares two paths the way a person would read them. Numbers are compared by value and
+     *        letters ignore case, so "page2.jpg" < "page10.jpg" and "a.txt" < "B.txt".
+     *        NOTE: Compares folder by folder, so everything in "dir/" stays grouped together.
+     * @param a: First path.
+     * @param b: Second path.
+     * @returns bool: True if 'a' should come before 'b', otherwise false.
+     */
+    static bool naturalLess(const fs::path& a, const fs::path& b);
+
+
+    /**
+     * @brief Sorts a list of paths naturally. (See naturalLess())
+     * @param paths: List of paths to sort.
+     */
+    static void sortNaturally(std::vector<fs::path>& paths);
+
+
+    /**
+     * @brief Gets the number of files in a directory. NOTE: Only counts regular files, subdirectories are not counted or opened.
      * @param dir_path: Path to the directory to get the files from. Can be relative or absolute
      * @returns int: Number of files in the given directory.
      */
-    static const int getTotalNumberOfFilesInDirectory(const std::string& dir_path);
+    static const int getTotalNumberOfFilesInDirectory(const fs::path& dir_path);
 
 
     /**
@@ -200,18 +245,18 @@ class Filesystem {
      * @param dir_path: Path to the directory to get the files from. Can be relative or absolute
      * @returns int: Number of files in the given directory and its subdirectories.
      */
-    static const int getTotalNumberOfFilesInDirectoryRecursive(const std::string& dir_path);
+    static const int getTotalNumberOfFilesInDirectoryRecursive(const fs::path& dir_path);
 
 
     /**
      * @brief Get the path to the parent directory of a path
-     * @param dir_path: Path to get the paren to.
+     * @param dir_path: Path to get the parent of.
      * @returns fs::path: Path to the passed parameter's parent directory
      */
     static fs::path getParentDirectoryPath(fs::path dir_path);
 
 
-    /***
+    /**
      * @brief Checks if a given file exists in the filesystem.
      * @param path: Path to the file to check existence of.
      * @returns bool: True/False of existence.
@@ -320,6 +365,14 @@ class Filesystem {
 
 
     /**
+     * @brief Checks if a file is an image, based on its extension. (Case doesn't matter, ".JPG" == ".jpg")
+     * @param path: Path to the file
+     * @returns bool: True/False value.
+     */
+    static bool isImageFile(const fs::path& path);
+
+
+    /**
      * @brief Creates a new directory on the system.
      * @param parent_dir_path: Path to the directory the new directory shall be placed in.
      * @param new_dirname: Name of the newly created directory.
@@ -365,7 +418,7 @@ class Filesystem {
 
 
     /**
-     * @brief Renames a file on the system. NOTE: Will not work if the file passed is not a directory.
+     * @brief Renames a directory on the system. NOTE: Will not work if the file passed is not a directory.
      * @param dir_path: Path to the directory to rename.
      * @param new_dirname: New name of the directory. Can be absolute or relative.
      * @param overwrite_existing: Should the file forcefully overwrite an existing file? Default = false
@@ -380,7 +433,6 @@ class Filesystem {
      * @param new_filename: New name of the file. Can be absolute or relative.
      * @param overwrite_existing: Should the file forcefully overwrite an existing file? Default = false
      * @returns bool: True/False of success.
-
      */
     static bool renameFile(fs::path file_path, const std::string& new_filename, bool overwrite_existing = false);
 

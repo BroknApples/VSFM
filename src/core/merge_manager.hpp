@@ -3,6 +3,7 @@
 
 
 #include <vector>
+#include <set>
 #include <algorithm>
 
 #include "filesystem.hpp"
@@ -47,17 +48,42 @@ class MergeManager {
 
 
     /**
-     * @brief Restore all files included in the merge since there was some issue.
-     *        Deletes the copied files and restores anything done to the original files.
-     * @param original_paths: Paths of the files to restore.
+     * @brief Restore the destination directory since there was some issue during the merge.
+     *        Deletes the copied files while leaving anything that was already in the destination alone.
+     * @param preexisting_paths: Paths that were already inside the destination directory before the merge started.
      * @param dest_dir: Directory the files were copied to.
+     * @param dest_dir_created: Was the destination directory created by this merge? If so, the whole directory is removed.
      */
-    static void _restoreFiles(const std::vector<fs::path>& original_paths, const fs::path& dest_dir);
-    
+    static void _restoreFiles(const std::vector<fs::path>& preexisting_paths, const fs::path& dest_dir, bool dest_dir_created);
+
 
     /**
-     * @brief Attempt to copy the files to the new location in the merge processe.
-     * @param original_paths: Vector contatining the original paths of all the merged files
+     * @brief Checks if a file should be included in the merge.
+     *        Skips directories, hidden/system files, non-images (if 'images_only'), and anything already in the destination.
+     * @param file: File to check.
+     * @param images_only: Should ONLY image files be merged?
+     * @param dest_dir: Destination directory of the merge.
+     * @returns bool: True if the file should be merged, otherwise false.
+     */
+    static bool _shouldMergeFile(const fs::path& file, bool images_only, const fs::path& dest_dir);
+
+
+    /**
+     * @brief Gathers every file that will be included in the merge, in merge order.
+     *        Folders are merged in the order they were added, and the files inside each folder are sorted naturally.
+     *        NOTE: Directories are never returned, only the files inside of them. Each file is only returned once.
+     * @param merge_list: List of files/directories selected for the merge.
+     * @param unpack_subdirectories: Should the contents of nested subdirectories be included? If false, nested subdirectories are skipped.
+     * @param images_only: Should ONLY image files be merged?
+     * @param dest_dir: Destination directory of the merge. Files already inside of it are skipped.
+     * @returns std::vector<fs::path>: List of files to copy.
+     */
+    static std::vector<fs::path> _gatherMergeFiles(const std::vector<fs::path>& merge_list, bool unpack_subdirectories, bool images_only, const fs::path& dest_dir);
+
+
+    /**
+     * @brief Attempt to copy the files to the new location in the merge process.
+     * @param original_paths: Vector containing the original paths of all the merged files
      * @param filename: File to attempt copying of.
      * @param dest_dir: Destination folder of the new filename.
      * @param naming_sequence: NamingSequence& class used for renaming.
@@ -95,8 +121,9 @@ class MergeManager {
     /**
      * @brief Start a new merge process.
      * @param merge_config: Config data for the merge.
+     * @returns bool: True/False of success.
      */
-    static void startMerge(std::unique_ptr<MergeConfig> merge_config);
+    static bool startMerge(std::unique_ptr<MergeConfig> merge_config);
 };
 
 

@@ -8,15 +8,20 @@
 
 
 /**
- * @brief 
+ * @brief Writes program/merge logs to a file.
+ *
+ * TODO: Implement.
  */
 class Logfile {
   private:
-    std::vector<std::string> _buffer;
-  
+    std::vector<std::string> _buffer; /** Lines waiting to be written to the log file. */
+
   public:
-    Logfile();
-    
+    /**
+     * @brief Default Constructor.
+     */
+    Logfile() = default;
+
 };
 
 

@@ -11,7 +11,7 @@ int FilesystemModel::rowCount(const QModelIndex &) const {
 
 
 QVariant FilesystemModel::data(const QModelIndex &index, int role) const {
-  if (!index.isValid()) return {};
+  if (!index.isValid() || index.row() < 0 || index.row() >= _files.size()) return {};
 
   const FileItem &item = _files[index.row()];
   switch (role) {

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 
 ApplicationWindow {
@@ -424,7 +425,7 @@ ApplicationWindow {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             anchors.leftMargin: 12
-            text: AppBackend ? AppBackend.current_filesystem_path : ""
+            text: AppBackend ? AppBackend.current_display_path : ""
             color: "#777"
             font.family: "Monospace"
           }
@@ -442,45 +443,136 @@ ApplicationWindow {
       // The Merge Action Bar
       Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: 120
+        Layout.preferredHeight: 140
         color: "#151515"
         border.color: "#222"
 
-        RowLayout {
+        ColumnLayout {
           anchors.fill: parent
-          anchors.margins: 24
-          spacing: 40
+          anchors.leftMargin: 24
+          anchors.rightMargin: 24
+          anchors.topMargin: 14
+          anchors.bottomMargin: 14
+          spacing: 10
 
-          ColumnLayout {
+          // [DESTINATION ROW]
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Text {
+              text: "Merge Into:"
+              color: "#999"
+            }
+
+            // Editable destination path. Press Enter (or click away) to apply it.
+            TextField {
+              id: destinationField
+              Layout.fillWidth: true
+              placeholderText: "Choose where the merged files go..."
+              color: "white"
+              selectByMouse: true
+              background: Rectangle {
+                radius: 4
+                color: "#2a2a2a"
+                border.color: destinationField.activeFocus ? "#0078d4" : "#333"
+              }
+
+              Component.onCompleted: text = AppBackend.destination_path
+              onEditingFinished: {
+                if (text !== AppBackend.destination_path) AppBackend.setDestinationPath(text)
+              }
+
+              // Keep the field in sync with C++. (Also resets the text if a path was rejected)
+              Connections {
+                target: AppBackend
+                function onDestinationPathChanged() {
+                  destinationField.text = AppBackend.destination_path
+                }
+              }
+            }
+
+            // [Browse Button]
+            Button {
+              text: "Browse..."
+              onClicked: destinationDialog.open()
+            } // [END Browse Button]
+
+            // [Use Current Folder Button]
+            Button {
+              text: "Use Current Folder"
+              ToolTip.visible: hovered
+              ToolTip.text: "Merge into a new 'Merged' folder inside the folder you're viewing"
+              onClicked: AppBackend.useCurrentFolderAsDestination()
+            } // [END Use Current Folder Button]
+
+            // [Open Destination Button]
+            Button {
+              text: "↗"
+              enabled: AppBackend.destination_path !== ""
+              ToolTip.visible: hovered
+              ToolTip.text: "Open the destination folder in the file explorer"
+              onClicked: AppBackend.setFilesystemPath(AppBackend.destination_path)
+            } // [END Open Destination Button]
+          } // [END DESTINATION ROW]
+
+          // [OPTIONS ROW]
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 40
+
             ComboBox {
               Layout.preferredWidth: 250
               model: ["Sequential (01, 02, 03)", "Date Based", "Original Suffix"]
             }
-          }
 
-          CheckBox {
-            id: deleteOriginals
-            text: "Delete Original Files"
-            palette.windowText: "#999"
-          }
+            // [IMAGES ONLY CHECKBOX]
+            CheckBox {
+              id: imagesOnly
+              text: "Images Only"
+              checked: true // Matches the MergeConfig default
+              palette.windowText: "#999"
+              ToolTip.visible: hovered
+              ToolTip.text: "Skip non-image files, like the .json/.txt metadata files that downloaders leave next to images"
+              onToggled: AppBackend.setImagesOnly(checked)
+            } // [END IMAGES ONLY CHECKBOX]
 
-          Item { Layout.fillWidth: true }
-
-          Button {
-            text: "MERGE FILES"
-            font.bold: true
-            
-            onClicked: {
-              // currentPath is defined at line 16
-              AppBackend.merge()
+            CheckBox {
+              id: deleteOriginals
+              text: "Delete Original Files"
+              palette.windowText: "#999"
+              onToggled: AppBackend.setRemoveSources(checked)
             }
-            
-            background: Rectangle {
-              color: parent.down ? "#1e8449" : "#27ae60"
-              radius: 6
+
+            Item { Layout.fillWidth: true }
+
+            Button {
+              id: mergeButton
+              text: AppBackend.merge_count > 0 ? "MERGE " + AppBackend.merge_count + (AppBackend.merge_count === 1 ? " ITEM" : " ITEMS") : "MERGE FILES"
+              font.bold: true
+              enabled: AppBackend.merge_count > 0 && AppBackend.destination_path !== ""
+              ToolTip.visible: hovered && !enabled
+              ToolTip.text: AppBackend.merge_count === 0 ? "Add files with the '+' button first" : "Pick a destination folder first"
+
+              onClicked: {
+                AppBackend.merge()
+              }
+
+              background: Rectangle {
+                color: !mergeButton.enabled ? "#2a2a2a" : (mergeButton.down ? "#1e8449" : "#27ae60")
+                radius: 6
+              }
             }
-          }
+          } // [END OPTIONS ROW]
         }
+
+        // [DESTINATION DIALOG]
+        FolderDialog {
+          id: destinationDialog
+          title: "Choose a destination folder"
+          currentFolder: AppBackend.pathToUrl(AppBackend.destination_path !== "" ? AppBackend.destination_path : AppBackend.current_filesystem_path)
+          onAccepted: AppBackend.setDestinationPath(selectedFolder.toString())
+        } // [END DESTINATION DIALOG]
       }
 
       // THE SYSTEM FOOTER BAR
@@ -511,7 +603,14 @@ ApplicationWindow {
             }
           }
 
-          Item { Layout.fillWidth: true }
+          // [MERGE STATUS]
+          Text {
+            Layout.fillWidth: true
+            text: AppBackend.merge_status
+            color: AppBackend.merge_status.indexOf("failed") !== -1 ? "#e57373" : "#888"
+            font.pixelSize: 11
+            elide: Text.ElideRight
+          } // [END MERGE STATUS]
 
           Text {
             id: clockDisplay

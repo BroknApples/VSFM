@@ -15,7 +15,11 @@ MergeConfig::MergeConfig()
   : _merge_list()
   , _freed_indexes()
   , _naming_sequence(nullptr)
-  , _unpack_subdirectories(false) {}
+  , _dest_dir()
+  , _unpack_subdirectories(false)
+  , _remove_source_post_copy(false)
+  , _overwrite_existing(false)
+  , _images_only(true) {}
 
 
 MergeConfig::~MergeConfig() {}
@@ -32,6 +36,9 @@ bool MergeConfig::addFileToMergeList(const fs::path& file) {
 
   // File must exist to add it. It also cannot be a system file.
   if (!Filesystem::exists(file) || Filesystem::isSystemFile(file)) return false;
+
+  // Don't add the same file twice.
+  if (existsInMergeList(file)) return false;
 
   // TODO: Add a setting that makes it so it doesn't check if
   // there are any empty index, but rather always pushes to the back
@@ -73,6 +80,9 @@ bool MergeConfig::addFilesToMergeList(const std::vector<fs::path>& files) {
 
 
 void MergeConfig::removeFileFromMergeList(const fs::path& file) {
+  // Empty paths mark freed indexes, so they should never be "removed" (would free the same index twice).
+  if (file.empty()) return;
+
   // Check if the file exists before attempting to remove.
   if (!existsInMergeList(file)) return;
 
@@ -102,9 +112,8 @@ void MergeConfig::removeFileFromMergeList(const fs::path& file) {
 
 
 void MergeConfig::removeFilesFromMergeList(const std::vector<fs::path>& files) {
-  // Check if the file exists before attempting to remove.
-  if (!existsInMergeList(files)) return;
-
+  // NOTE: removeFileFromMergeList() already skips files that aren't in the list,
+  // so just call it on each one.
   for (const fs::path& file : files) {
     removeFileFromMergeList(file);
   }
@@ -113,6 +122,9 @@ void MergeConfig::removeFilesFromMergeList(const std::vector<fs::path>& files) {
 
 void MergeConfig::clearMergeList() {
   _merge_list.clear();
+
+  // Freed indexes point into the old list, so they MUST be cleared too.
+  _freed_indexes = decltype(_freed_indexes){};
   
   // Log process
   println("Emptied the merge list.");

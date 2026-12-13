@@ -31,7 +31,7 @@ class Application {
 
   public:
     /**
-     * @brief Enfore Static Class
+     * @brief Enforce Static Class
      */
     Application() = delete;
 

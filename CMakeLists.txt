@@ -66,6 +66,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 target_compile_definitions(${PROJECT_NAME} PRIVATE
   $<$<CONFIG:Release>:APP_RELEASE_BUILD>
   $<$<NOT:$<CONFIG:Release>>:APP_DEV_BUILD>
+  APP_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 
 

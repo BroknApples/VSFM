@@ -86,6 +86,7 @@ class Config {
 
     /**
      * @brief Initialize the config
+     * @param config_file_path: Path to the config file. Default = "config/config.json"
      * @returns bool: True/False of initialization success.
      */
     static bool init(const fs::path& config_file_path = fs::path{}) {
@@ -104,6 +105,7 @@ class Config {
 
     /**
      * @brief Has the Config system been initialized yet? (Has Config::init() been called?)
+     * @returns bool: True/False of initialization status.
      */
     static const bool isInitialized() {
       return _initialized;
@@ -115,7 +117,9 @@ class Config {
      * 
      * @brief Generic getter with default value
      * @param key: Key to get the value of
-     * @tparam default_value: Default value if the key doesn't exist
+     * @param default_value: Default value if the key doesn't exist
+     * @tparam T: Type of the value to get
+     * @returns T: Data gathered from the config.
      */
     template <typename T>
     static T get(const std::string& key, const T& default_value = T{}) {
@@ -129,6 +133,7 @@ class Config {
      * @brief Get a string from the json
      * @param key: Key to read the json at
      * @param def: Default value returned if the key does not exist.
+     * @returns std::string: String gathered from the config.
      */
     static std::string getString(const std::string& key, const std::string& def = "") {
       return _config_json.getString(key, def, Keys::SEPERATOR);
@@ -141,6 +146,7 @@ class Config {
      * @brief Get an integer from the json
      * @param key: Key to read the json at
      * @param def: Default value returned if the key does not exist.
+     * @returns int: Integer gathered from the config.
      */
     static int getInt(const std::string& key, int def = 0) {
       return _config_json.getInt(key, def, Keys::SEPERATOR);
@@ -153,6 +159,7 @@ class Config {
      * @brief Get a double from the json
      * @param key: Key to read the json at
      * @param def: Default value returned if the key does not exist.
+     * @returns double: Double gathered from the config.
      */
     static double getDouble(const std::string& key, double def = 0.0) {
       return _config_json.getDouble(key, def, Keys::SEPERATOR);
@@ -164,6 +171,7 @@ class Config {
      * @brief Get a boolean from the json
      * @param key: Key to read the json at
      * @param def: Default value returned if the key does not exist.
+     * @returns bool: Boolean gathered from the config.
      */
     static bool getBool(const std::string& key, bool def = false) {
       return _config_json.getBool(key, def, Keys::SEPERATOR);

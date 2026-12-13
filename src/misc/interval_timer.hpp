@@ -51,7 +51,7 @@ class IntervalTimer {
      * @returns bool: True/False of success
      */
     bool end() {
-      // Do not allow the timer to be started without being reset
+      // Do not allow the timer to be ended without being reset
       if (_end.has_value()) {
         println("Please reset the timer before ending.");
         return false;

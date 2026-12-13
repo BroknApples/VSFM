@@ -40,12 +40,13 @@ class Clock {
      * 
      * Usage  ->   Clock::wait(100, std::chrono::milliseconds{});
      * 
-     * @param seconds: Time to sleep the current thread for in seconds
+     * @param time: Time to sleep the current thread for, in the units of 'Duration'
      * @tparam Duration: A 'std::chrono::' duration value such as 'milliseconds' or 'microseconds'
      */
     template <typename Duration>
     static void wait(double time, Duration) {
-      std::this_thread::sleep_for(std::chrono::duration<double>(time));
+      // NOTE: Must use Duration's period, otherwise 'time' is always treated as seconds.
+      std::this_thread::sleep_for(std::chrono::duration<double, typename Duration::period>(time));
     }
 
     /** Helper methods for seconds, milliseconds, and microseconds */

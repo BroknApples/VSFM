@@ -45,7 +45,7 @@ bool Application::init(int argc, char* argv[]) {
 
   // Link C++ logic
   static AppBackend app_backend; 
-  _engine->rootContext()->setContextProperty("AppBackend", &app_backend); // Makes the C++ object "file_backend" available in QML as "FileBackend"
+  _engine->rootContext()->setContextProperty("AppBackend", &app_backend); // Makes the C++ object "app_backend" available in QML as "AppBackend"
 
   
   // Load qml using a QUrl
@@ -54,7 +54,9 @@ bool Application::init(int argc, char* argv[]) {
     const QUrl url(u"qrc:/qt/qml/vsfm/src/ui/app_interface.qml"_s);
   #else
     println("Using Dev QUrl");
-    const QUrl url = QUrl::fromLocalFile("H:/Dev/VSFM/src/ui/app_interface.qml");
+    // Loads the qml straight from the source folder so changes show up without rebuilding.
+    // NOTE: APP_SOURCE_DIR is set in CMakeLists.txt, so this works on any machine.
+    const QUrl url = QUrl::fromLocalFile(QStringLiteral(APP_SOURCE_DIR "/src/ui/app_interface.qml"));
   #endif
   QObject::connect(_engine.get(), &QQmlApplicationEngine::objectCreated,
                    _app.get(), [url](QObject *obj, const QUrl &objUrl) {
