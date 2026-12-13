@@ -70,6 +70,23 @@ class JsonReader {
 
 
     /**
+     * @brief Load from a string containing json
+     * @param json_string: Json data to read
+     * @returns bool: True/False of success
+     */
+    bool loadFromString(const std::string& json_string) {
+      try {
+        _json = nlohmann::json::parse(json_string);
+      } catch (const std::exception& e) {
+        eprintln("Failed to parse JSON string: ", e.what());
+        return false;
+      }
+
+      return true;
+    }
+
+
+    /**
      * @brief Save the json reader's data to a file
      * @param filename: Name of the json file to save to. Can include .json, but not necessary.
      * @param indent: How many spaces of indent should there be per indent-level.

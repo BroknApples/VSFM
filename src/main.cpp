@@ -38,17 +38,20 @@ namespace fs = std::filesystem;
  * @brief Sets general parameters and starts the program.
  * @param argc: Number of arguments passed to the executable.
  * @param argv: Arguments passed to the executable | NOTE: argv[0] is ALWAYS the command used to open this executable.
+ * @returns int: EXIT_SUCCESS/EXIT_FAILURE
  */
 int main(int argc, char* argv[]) {
-  // TESTING - Need to set custom path during testing. Modify if necessary.
+  // The config lives next to the executable ("<exe folder>/config/config.json"), NOT the working
+  // directory, so it's found no matter where the program is launched from.
+  // NOTE: CMake copies the 'config/' folder next to the exe after every build.
   const fs::path exe_dir = Filesystem::getExecutableDirectoryPath();
-  const fs::path modified_path = exe_dir/fs::path("..")/fs::path("config/config.json");
+  const fs::path config_path = exe_dir/"config"/"config.json";
 
   // ---------------------------------------- //
   // --------- Initialize 'globals' --------- //
   // ---------------------------------------- //
 
-  if (!Config::init(modified_path)) {
+  if (!Config::init(config_path)) {
     eprintln("Error: Could not initialize the configuration.");
     return EXIT_FAILURE;
   }

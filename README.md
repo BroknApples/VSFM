@@ -17,46 +17,37 @@ Merges multiple folders into one folder containing numbered files. Useful for im
 <!--- ![alt text](https://github.com/[username]/[reponame]/blob/[branch]/image.jpg?raw=true) = Add Images With This Method--->
 
 ## How to Use
-txt file showing how to use included in release folder
+1. Download the latest release zip and extract it anywhere.
+2. Run 'VSFM.exe' (keep it inside the extracted folder, it needs the files next to it).
+3. Browse to the folders you want to merge and click the '+' on each one, in the order they should be merged.
+4. Pick where the files go with 'Browse...' or 'Use Current Folder'.
+5. Click 'MERGE' and voila! Your files are now merged in order.
 
-1. Place 'fmerge.exe' in a directory
-2. Run 'fmerge.exe'
-3. Follow instructions...
-4. and voila! Your files are now merged in ascending order.
+## Building From Source
+**Requirements**
+* Qt 6 (6.9+) for MinGW, from the Qt installer
+* A MinGW g++ that supports C++17
+* CMake 3.20+
 
-### Download & Compiling
-**From zip**
-1. Download latest release
-2. Extract folder
+NOTE: Change 'CMAKE_PREFIX_PATH' in 'CMakePresets.json' to your Qt install's 'lib/cmake' folder.
 
-**From GCC Using Source Files**
-1. Clone project to machine
-2. Compile main.cpp (must be c++17 or above)
+**Dev Build** (loads the QML straight from 'src/ui/', so UI changes don't need a rebuild)
 ```console
-g++ src/main.cpp src/folder_merger.cpp -o fmerge
-```
-
-**From CMake Using Source Files**
-*Basic CMakeLists.txt Provided in source files*
-1. Run these commands
-```console
-mkdir build
-cd build
-cmake ../
-cd ..
+cmake --preset default
 cmake --build build
 ```
-* Using GCC CMake: exe file will be located in build/
-* Using MSVC CMake: exe file will be located in build/Debug/
+The exe will be located in build/
 
-### Running program
-1. Place fmerge.exe in a directory
-![WhereToPut](bin/example_images/where_to_put.png)
-2. Double click 'fmerge.exe' OR run open folder in terminal and run this command:
+**Release Package** (standalone folder + zip that runs on any Windows PC, nothing to install)
 ```console
-fmerge.exe
+cmake --preset release
+cmake --build --preset release --target deploy
 ```
-3. Follow instructions written in program.
+* Folder: build-release/deploy/VSFM/
+* Zip: build-release/deploy/VSFM.zip
+
+### Config
+Settings are stored in 'config/config.json' next to the exe. If the file is missing, a default one is created on launch.
 
 ## License
 [MIT License](https://github.com/BroknApples/VSFM/blob/main/LICENSE.md)

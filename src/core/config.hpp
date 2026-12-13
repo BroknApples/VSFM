@@ -73,6 +73,22 @@ class Config {
     /** Path to the config file */
     inline static const std::string _CONFIG_FILE_PATH = "config/config.json";
 
+    /**
+     * Built-in config, used when the config file is missing or broken. Also written out as the
+     * config file when one doesn't exist yet. NOTE: Keep in sync with 'config/config.json'.
+     */
+    inline static const std::string _DEFAULT_CONFIG_JSON = R"({
+  "Window Settings": {
+    "Window Width": 1280,
+    "Window Height": 720,
+    "Stylesheet Path": "config/stylesheets/default_dark.json"
+  },
+  "Filesystem Settings": {
+    "Default Directory": "/"
+  },
+  "Merge Settings": {}
+})";
+
     /** Has the config system been initialized yet? */
     inline static bool _initialized = false;
 
@@ -85,17 +101,40 @@ class Config {
 
 
     /**
-     * @brief Initialize the config
+     * @brief Initialize the config. If the config file doesn't exist, the built-in defaults are used
+     *        and written to that path. If the file is broken, the built-in defaults are used, but the
+     *        file is NOT overwritten so it can be fixed by hand.
      * @param config_file_path: Path to the config file. Default = "config/config.json"
      * @returns bool: True/False of initialization success.
      */
     static bool init(const fs::path& config_file_path = fs::path{}) {
       // Use the default if no value is passed
-      if (config_file_path != fs::path{}) {
-        if (!_config_json.loadFromFile(config_file_path.lexically_normal())) return false;
+      const fs::path CONFIG_PATH = (config_file_path != fs::path{}) ? config_file_path.lexically_normal() : fs::path{_CONFIG_FILE_PATH};
+
+      // Config file exists, so use it.
+      std::error_code ec; // NOTE: error_code version so a permissions issue doesn't throw.
+      if (fs::exists(CONFIG_PATH, ec)) {
+        if (_config_json.loadFromFile(CONFIG_PATH)) {
+          _initialized = true;
+          return true;
+        }
+
+        eprintln("Warning: Config file '", CONFIG_PATH, "' could not be read, using the default settings instead.");
+        if (!_config_json.loadFromString(_DEFAULT_CONFIG_JSON)) return false;
+        _initialized = true;
+        return true;
+      }
+
+      // No config file yet (first launch), so use the defaults and save them for next time.
+      if (!_config_json.loadFromString(_DEFAULT_CONFIG_JSON)) return false;
+
+      fs::create_directories(CONFIG_PATH.parent_path(), ec);
+      if (ec || !_config_json.saveToFile(CONFIG_PATH, 2)) {
+        // Not being able to save is fine (read-only folder, etc.), the defaults are still loaded.
+        eprintln("Warning: Could not create the config file '", CONFIG_PATH, "', using the default settings.");
       }
       else {
-        if (!_config_json.loadFromFile(_CONFIG_FILE_PATH)) return false;
+        println("Created a default config file at '", CONFIG_PATH, "'.");
       }
 
       _initialized = true;

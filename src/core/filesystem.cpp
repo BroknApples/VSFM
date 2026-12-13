@@ -67,8 +67,12 @@ bool Filesystem::init() {
   _clipboard = std::make_pair(ClipboardActionType::NONE, std::vector<fs::path>{});
 
   // Set the starting directory to the saved default.
-  if (!Filesystem::setCurrentDirectory(Config::getString(Config::Keys::DEFAULT_DIRECTORY))) return false;
-  return true;
+  // If the saved default is missing or doesn't exist anymore, fall back to the executable's directory.
+  const std::string DEFAULT_DIRECTORY = Config::getString(Config::Keys::DEFAULT_DIRECTORY, _SYS_ROOT);
+  if (Filesystem::setCurrentDirectory(DEFAULT_DIRECTORY)) return true;
+
+  eprintln("Warning: Default directory '", DEFAULT_DIRECTORY, "' does not exist, using the executable's directory instead.");
+  return Filesystem::setCurrentDirectory(getExecutableDirectoryPath());
 }
 
 
